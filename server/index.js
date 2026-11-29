@@ -15,7 +15,7 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
 const PORT = Number(process.env.PORT || 5000);
-const ADMIN_PIN = process.env.ADMIN_PIN || '2026';
+const ADMIN_PIN = process.env.ADMIN_PIN || 'SHazeemJA00@@';
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*';
 
 // Hostinger MySQL Config

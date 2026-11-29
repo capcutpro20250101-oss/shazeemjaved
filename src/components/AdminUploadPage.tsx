@@ -12,7 +12,7 @@ interface ContactMessage {
 }
 
 const SESSION_PIN_KEY = 'portfolio_admin_pin';
-const DEFAULT_FALLBACK_PIN = import.meta.env.VITE_PORTFOLIO_ADMIN_PIN || '2026';
+const DEFAULT_FALLBACK_PIN = import.meta.env.VITE_PORTFOLIO_ADMIN_PIN || 'SHazeemJA00@@';
 
 const CATEGORY_LABELS: Record<PortfolioCategory, string> = {
   'ai-video': 'AI VIDEO',

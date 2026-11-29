@@ -16,7 +16,7 @@ export interface PortfolioItem {
   created_at?: string;
 }
 
-const DEFAULT_FALLBACK_PIN = import.meta.env.VITE_PORTFOLIO_ADMIN_PIN || '2026';
+const DEFAULT_FALLBACK_PIN = import.meta.env.VITE_PORTFOLIO_ADMIN_PIN || 'SHazeemJA00@@';
 const LOCAL_STORAGE_KEY = 'shazeem_portfolio_items_fallback';
 const SESSION_PIN_KEY = 'portfolio_admin_pin';
 
