@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "start": "node server/index.js",
+    "postinstall": "npm --prefix server install",
     "lint": "oxlint",
     "preview": "vite preview"
   },

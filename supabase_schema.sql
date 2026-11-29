@@ -90,6 +90,80 @@ INSERT INTO public.projects (number, title, category, description, project_url, 
 ('05', 'Voice of World', 'UK NONPROFIT / WEB DEVELOPMENT', 'Custom WordPress website design and development for a UK-based nonprofit organization. Fully responsive architecture, donation funnel, and accessible UI.', 'https://voiceofworld.org.uk/', ARRAY['WordPress', 'PHP', 'UI/UX Design', 'Technical SEO', 'Elementor'], '[{"label": "CLIENT REGION", "value": "United Kingdom"}, {"label": "PLATFORM", "value": "WordPress Custom"}, {"label": "TYPE", "value": "Nonprofit Portal"}]'::jsonb),
 ('06', 'TugOfMath', 'GAME DEVELOPMENT / MULTIPLAYER', 'Real-time multiplayer educational math game developed in Unity and Photon. Runs seamlessly in web browsers with zero downloads required.', NULL, ARRAY['Unity Engine', 'Photon Networking', 'C#', 'WebGL', 'Game Dev'], '[{"label": "NETWORKING", "value": "Photon Real-Time"}, {"label": "PLATFORM", "value": "Browser WebGL"}, {"label": "TYPE", "value": "Multiplayer Game"}]'::jsonb),
 ('07', 'Tech By Hadi', 'TECH E-COMMERCE / GROWTH', 'E-commerce store optimization and Meta ad campaign management. Generated massive sales volume jump and traffic multiplication.', 'https://techbyhadi.com/', ARRAY['Shopify', 'Meta Ads', 'Conversion Rate Opt', 'Analytics'], '[{"label": "SESSIONS GROWTH", "value": "+189%"}, {"label": "TRACKED SALES", "value": "PKR 104.5K"}, {"label": "ORDERS INCREASE", "value": "+500%"}]'::jsonb),
-('08', 'Meerzah.pk', 'JEWELRY E-COMMERCE / BRAND SCALING', 'Performance marketing and creative strategy for online jewelry brand. Rapidly expanded brand reach and customer acquisition profitability.', NULL, ARRAY['Meta Ads', 'Instagram Growth', 'Jewelry Visuals', 'Analytics'], '[{"label": "TOTAL SALES", "value": "Rs243,934 (+51%)"}, {"label": "ROAS", "value": "High Return"}, {"label": "NICHE", "value": "Luxury Jewelry"}]'::jsonb);
-
+('08', 'Meerzah.pk', 'JEWELRY E-COMMERCE / BRAND SCALING', 'Performance marketing and creative strategy for online jewelry brand. Rapidly expanded brand reach and customer acquisition profitability.', NULL, ARRAY['Meta Ads', 'Instagram Growth', 'Jewelry Visuals', 'Analytics'], '[{"label": "TOTAL SALES", "value": "Rs243,934 (+51%)"}, {"label": "ROAS", "value": "High Return"}, {"label": "NICHE", "value": "Luxury Jewelry"}]'::jsonb)
 ON CONFLICT DO NOTHING;
+
+
+-- ====================================================================
+-- 4. PORTFOLIO ITEMS TABLE (VIDEOS, AI VIDEOS, WEBSITES & PROJECTS)
+-- ====================================================================
+CREATE TABLE IF NOT EXISTS public.portfolio_items (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL CHECK (category IN ('ai-video', 'video', 'website', 'project')),
+    description TEXT NOT NULL DEFAULT '',
+    video_url TEXT,
+    website_url TEXT,
+    thumbnail_url TEXT,
+    tags TEXT[] NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- Enable Row Level Security (RLS) for Portfolio Items
+ALTER TABLE public.portfolio_items ENABLE ROW LEVEL SECURITY;
+
+-- Allow everyone to view portfolio items
+DROP POLICY IF EXISTS "Allow public read portfolio_items" ON public.portfolio_items;
+CREATE POLICY "Allow public read portfolio_items"
+    ON public.portfolio_items
+    FOR SELECT
+    TO anon, authenticated
+    USING (true);
+
+-- Allow uploading new portfolio items from the portfolio admin panel
+DROP POLICY IF EXISTS "Allow insert portfolio_items" ON public.portfolio_items;
+CREATE POLICY "Allow insert portfolio_items"
+    ON public.portfolio_items
+    FOR INSERT
+    TO anon, authenticated
+    WITH CHECK (true);
+
+-- Allow deleting portfolio items from the portfolio admin panel
+DROP POLICY IF EXISTS "Allow delete portfolio_items" ON public.portfolio_items;
+CREATE POLICY "Allow delete portfolio_items"
+    ON public.portfolio_items
+    FOR DELETE
+    TO anon, authenticated
+    USING (true);
+
+
+-- ====================================================================
+-- 5. SUPABASE STORAGE BUCKET FOR PORTFOLIO VIDEOS & THUMBNAILS
+-- ====================================================================
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('portfolio-media', 'portfolio-media', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- Allow public viewing of uploaded videos & thumbnails
+DROP POLICY IF EXISTS "Public read portfolio-media" ON storage.objects;
+CREATE POLICY "Public read portfolio-media"
+    ON storage.objects
+    FOR SELECT
+    TO anon, authenticated
+    USING (bucket_id = 'portfolio-media');
+
+-- Allow uploading videos & thumbnails to portfolio-media bucket
+DROP POLICY IF EXISTS "Public upload portfolio-media" ON storage.objects;
+CREATE POLICY "Public upload portfolio-media"
+    ON storage.objects
+    FOR INSERT
+    TO anon, authenticated
+    WITH CHECK (bucket_id = 'portfolio-media');
+
+-- Allow deleting files from portfolio-media bucket
+DROP POLICY IF EXISTS "Public delete portfolio-media" ON storage.objects;
+CREATE POLICY "Public delete portfolio-media"
+    ON storage.objects
+    FOR DELETE
+    TO anon, authenticated
+    USING (bucket_id = 'portfolio-media');

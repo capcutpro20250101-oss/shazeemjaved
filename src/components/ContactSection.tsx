@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { supabase } from '../lib/supabase';
+import { apiUrl } from '../lib/api';
 
 const teamMembers = [
   {
@@ -29,13 +29,15 @@ export const ContactSection: React.FC = () => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await supabase.from('contact_messages').insert([
-        {
+      await fetch(apiUrl('/api/contact'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           name: formData.name,
           email: formData.email,
           message: formData.message,
-        },
-      ]);
+        }),
+      });
     } catch {
       // Ignore transient network errors
     } finally {

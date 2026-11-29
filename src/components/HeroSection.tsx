@@ -34,9 +34,10 @@ const fadeUpVariants: Variants = {
 
 const navItems = [
   { name: 'ABOUT', href: '#about' },
+  { name: 'PROJECTS', href: '#work' },
+  { name: 'PORTFOLIO', href: '#portfolio' },
   { name: 'SKILLS', href: '#skills' },
   { name: 'EXPERIENCE', href: '#experience' },
-  { name: 'PROJECTS', href: '#work' },
   { name: 'CONTACT', href: '#contact' },
 ];
 
