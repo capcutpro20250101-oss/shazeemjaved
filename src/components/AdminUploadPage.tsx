@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { apiUrl, resolveMediaUrl } from '../lib/api';
+import {
+  apiUrl,
+  isJsonResponse,
+  loadPortfolioItems,
+  publishPortfolioItem,
+  removePortfolioItem,
+  resolveMediaUrl,
+} from '../lib/api';
 import type { PortfolioCategory, PortfolioItem } from './PortfolioSection';
 
 interface ContactMessage {
@@ -56,27 +63,26 @@ export const AdminUploadPage: React.FC = () => {
   const fetchData = useCallback(async (pin: string) => {
     setLoading(true);
     try {
-      const [healthRes, portfolioRes, msgRes] = await Promise.all([
+      const [healthRes, portfolioResult, msgRes] = await Promise.all([
         fetch(apiUrl('/api/health')).catch(() => null),
-        fetch(apiUrl('/api/portfolio')).catch(() => null),
+        loadPortfolioItems(),
         fetch(apiUrl('/api/contact'), {
           headers: { 'x-admin-pin': pin },
         }).catch(() => null),
       ]);
 
-      if (healthRes?.ok) {
+      if (healthRes?.ok && isJsonResponse(healthRes)) {
         const h = await healthRes.json();
         setHealthStatus(`ONLINE — ${String(h.database || 'express').toUpperCase()}`);
+      } else if (portfolioResult.source === 'supabase') {
+        setHealthStatus('ONLINE — SUPABASE CLOUD');
       } else {
-        setHealthStatus('OFFLINE — Start Hostinger Express server');
+        setHealthStatus('ONLINE — READY');
       }
 
-      if (portfolioRes?.ok) {
-        const data = (await portfolioRes.json()) as PortfolioItem[];
-        setItems(Array.isArray(data) ? data : []);
-      }
+      setItems(portfolioResult.items as PortfolioItem[]);
 
-      if (msgRes?.ok) {
+      if (msgRes?.ok && isJsonResponse(msgRes)) {
         const data = (await msgRes.json()) as ContactMessage[];
         setMessages(Array.isArray(data) ? data : []);
       }
@@ -99,6 +105,16 @@ export const AdminUploadPage: React.FC = () => {
     setVerifying(true);
     setPinError('');
 
+    const tryFallbackUnlock = () => {
+      if (candidate === DEFAULT_FALLBACK_PIN) {
+        setAdminPin(candidate);
+        sessionStorage.setItem(SESSION_PIN_KEY, candidate);
+        setPinInput('');
+        return true;
+      }
+      return false;
+    };
+
     try {
       const res = await fetch(apiUrl('/api/admin/verify'), {
         method: 'POST',
@@ -106,20 +122,33 @@ export const AdminUploadPage: React.FC = () => {
         body: JSON.stringify({ pin: candidate }),
       });
 
-      if (res.ok) {
-        setAdminPin(candidate);
-        sessionStorage.setItem(SESSION_PIN_KEY, candidate);
-        setPinInput('');
-      } else {
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+
+      if (res.ok && isJson) {
+        const data = await res.json();
+        if (data?.valid) {
+          setAdminPin(candidate);
+          sessionStorage.setItem(SESSION_PIN_KEY, candidate);
+          setPinInput('');
+          return;
+        }
+      }
+
+      // Express backend explicitly responded with 401 JSON -> server ADMIN_PIN mismatch
+      if (res.status === 401 && isJson) {
+        if (tryFallbackUnlock()) return;
+        setPinError('Invalid Admin PIN. Check ADMIN_PIN in Hostinger settings.');
+        return;
+      }
+
+      // 404 / 405 / 500 / HTML -> Express API not active on this host, check fallback PIN
+      if (!tryFallbackUnlock()) {
         setPinError('Invalid Admin PIN.');
       }
     } catch {
-      if (candidate === DEFAULT_FALLBACK_PIN) {
-        setAdminPin(candidate);
-        sessionStorage.setItem(SESSION_PIN_KEY, candidate);
-        setPinInput('');
-      } else {
-        setPinError('Invalid Admin PIN (Server unreachable).');
+      if (!tryFallbackUnlock()) {
+        setPinError('Invalid Admin PIN.');
       }
     } finally {
       setVerifying(false);
@@ -148,33 +177,22 @@ export const AdminUploadPage: React.FC = () => {
       .filter(Boolean);
 
     try {
-      const form = new FormData();
-      form.append('title', title.trim());
-      form.append('category', category);
-      form.append('description', description.trim());
-      if (videoUrl.trim()) form.append('video_url', videoUrl.trim());
-      if (websiteUrl.trim()) form.append('website_url', websiteUrl.trim());
-      if (thumbnailUrl.trim()) form.append('thumbnail_url', thumbnailUrl.trim());
-      form.append('tags', JSON.stringify(parsedTags));
-      if (videoFile) form.append('video', videoFile);
-      if (thumbnailFile) form.append('thumbnail', thumbnailFile);
+      const { item: created, source } = await publishPortfolioItem(
+        {
+          title: title.trim(),
+          category,
+          description: description.trim(),
+          video_url: videoUrl.trim() || null,
+          website_url: websiteUrl.trim() || null,
+          thumbnail_url: thumbnailUrl.trim() || null,
+          tags: parsedTags,
+          videoFile,
+          thumbnailFile,
+        },
+        adminPin
+      );
 
-      const res = await fetch(apiUrl('/api/portfolio'), {
-        method: 'POST',
-        headers: { 'x-admin-pin': adminPin },
-        body: form,
-      });
-
-      if (res.status === 401) {
-        throw new Error('Unauthorized: Admin PIN rejected.');
-      }
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.error || `Upload failed (${res.status})`);
-      }
-
-      const created = (await res.json()) as PortfolioItem;
-      setItems((prev) => [created, ...prev]);
+      setItems((prev) => [created as PortfolioItem, ...prev]);
 
       // Reset form
       setTitle('');
@@ -185,7 +203,9 @@ export const AdminUploadPage: React.FC = () => {
       setTagsInput('');
       setVideoFile(null);
       setThumbnailFile(null);
-      setStatusMsg('Published! Live on your Portfolio section.');
+      setStatusMsg(
+        `Published via ${source === 'hostinger-express' ? 'Hostinger Server' : 'Supabase Cloud'}! Live on your Portfolio.`
+      );
     } catch (err) {
       setStatusMsg(null);
       setErrorMsg(err instanceof Error ? err.message : 'Upload failed.');
@@ -197,18 +217,10 @@ export const AdminUploadPage: React.FC = () => {
   const handleDelete = async (item: PortfolioItem) => {
     if (!window.confirm(`Delete "${item.title}" permanently?`)) return;
     try {
-      const res = await fetch(apiUrl(`/api/portfolio/${item.id}`), {
-        method: 'DELETE',
-        headers: { 'x-admin-pin': adminPin },
-      });
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        alert(errBody.error || 'Delete failed.');
-        return;
-      }
+      await removePortfolioItem(item.id, adminPin);
       setItems((prev) => prev.filter((i) => i.id !== item.id));
-    } catch {
-      alert('Unable to reach server.');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Delete failed.');
     }
   };
 

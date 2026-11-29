@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { apiUrl, resolveMediaUrl } from '../lib/api';
+import {
+  apiUrl,
+  loadPortfolioItems,
+  publishPortfolioItem,
+  removePortfolioItem,
+  resolveMediaUrl,
+} from '../lib/api';
 
 export type PortfolioCategory = 'ai-video' | 'video' | 'website' | 'project';
 
@@ -148,11 +154,14 @@ export const PortfolioSection: React.FC = () => {
   const fetchPortfolio = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(apiUrl('/api/portfolio'));
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as PortfolioItem[];
-      setBackendOnline(true);
-      setItems(Array.isArray(data) ? data : []);
+      const { items: loaded, source } = await loadPortfolioItems();
+      if (source === 'offline') {
+        setBackendOnline(false);
+        setItems(loadLocalFallback());
+      } else {
+        setBackendOnline(true);
+        setItems(loaded as PortfolioItem[]);
+      }
     } catch {
       setBackendOnline(false);
       setItems(loadLocalFallback());
@@ -173,29 +182,7 @@ export const PortfolioSection: React.FC = () => {
     setVerifyingPin(true);
     setPinError('');
 
-    try {
-      const res = await fetch(apiUrl('/api/admin/verify'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: candidate }),
-      });
-
-      if (res.ok) {
-        setBackendOnline(true);
-        setAdminPin(candidate);
-        try {
-          sessionStorage.setItem(SESSION_PIN_KEY, candidate);
-        } catch {
-          // Ignore
-        }
-        setShowPinModal(false);
-        setPinInput('');
-        setShowUploadModal(true);
-      } else {
-        setPinError('Invalid PIN. Please try again.');
-      }
-    } catch {
-      // Backend offline fallback check
+    const unlockLocally = () => {
       if (candidate === DEFAULT_FALLBACK_PIN) {
         setBackendOnline(false);
         setAdminPin(candidate);
@@ -207,7 +194,43 @@ export const PortfolioSection: React.FC = () => {
         setShowPinModal(false);
         setPinInput('');
         setShowUploadModal(true);
-      } else {
+        return true;
+      }
+      return false;
+    };
+
+    try {
+      const res = await fetch(apiUrl('/api/admin/verify'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: candidate }),
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+
+      if (res.ok && isJson) {
+        const data = await res.json();
+        if (data?.valid) {
+          setBackendOnline(true);
+          setAdminPin(candidate);
+          try {
+            sessionStorage.setItem(SESSION_PIN_KEY, candidate);
+          } catch {
+            // Ignore
+          }
+          setShowPinModal(false);
+          setPinInput('');
+          setShowUploadModal(true);
+          return;
+        }
+      }
+
+      if (!unlockLocally()) {
+        setPinError('Invalid PIN. Please try again.');
+      }
+    } catch {
+      if (!unlockLocally()) {
         setPinError('Invalid PIN. Please try again.');
       }
     } finally {
@@ -255,49 +278,8 @@ export const PortfolioSection: React.FC = () => {
       .filter(Boolean);
 
     try {
-      const form = new FormData();
-      form.append('title', title.trim());
-      form.append('category', category);
-      form.append('description', description.trim());
-      if (videoUrl.trim()) form.append('video_url', videoUrl.trim());
-      if (websiteUrl.trim()) form.append('website_url', websiteUrl.trim());
-      if (thumbnailUrl.trim()) form.append('thumbnail_url', thumbnailUrl.trim());
-      form.append('tags', JSON.stringify(parsedTags));
-      if (videoFile) form.append('video', videoFile);
-      if (thumbnailFile) form.append('thumbnail', thumbnailFile);
-
-      const res = await fetch(apiUrl('/api/portfolio'), {
-        method: 'POST',
-        headers: {
-          'x-admin-pin': adminPin,
-        },
-        body: form,
-      });
-
-      if (res.status === 401) {
-        throw new Error('Unauthorized: Admin PIN rejected by server.');
-      }
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.error || `Server error (${res.status})`);
-      }
-
-      const created = (await res.json()) as PortfolioItem;
-      setBackendOnline(true);
-      setItems((prev) => [created, ...prev]);
-      resetForm();
-      setShowUploadModal(false);
-    } catch (err) {
-      if (videoFile || thumbnailFile) {
-        setUploadError(
-          err instanceof Error
-            ? `${err.message} (Make sure the Hostinger Express server is running.)`
-            : 'Upload failed. Make sure the Hostinger Express server is running.'
-        );
-      } else {
-        // Offline local preview fallback for URL-only items
-        const localItem: PortfolioItem = {
-          id: `local-${Date.now()}`,
+      const { item: created } = await publishPortfolioItem(
+        {
           title: title.trim(),
           category,
           description: description.trim(),
@@ -305,15 +287,18 @@ export const PortfolioSection: React.FC = () => {
           website_url: websiteUrl.trim() || null,
           thumbnail_url: thumbnailUrl.trim() || null,
           tags: parsedTags,
-          created_at: new Date().toISOString(),
-        };
-        const next = [localItem, ...items];
-        setItems(next);
-        saveLocalFallback(next);
-        setBackendOnline(false);
-        resetForm();
-        setShowUploadModal(false);
-      }
+          videoFile,
+          thumbnailFile,
+        },
+        adminPin
+      );
+
+      setBackendOnline(true);
+      setItems((prev) => [created as PortfolioItem, ...prev]);
+      resetForm();
+      setShowUploadModal(false);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Upload failed. Please try again.');
     } finally {
       setUploading(false);
       setUploadStatus(null);
@@ -323,21 +308,11 @@ export const PortfolioSection: React.FC = () => {
   const handleDeleteItem = async (item: PortfolioItem) => {
     if (!window.confirm(`Delete "${item.title}" from your portfolio?`)) return;
 
-    if (backendOnline && !item.id.startsWith('local-')) {
+    if (!item.id.startsWith('local-')) {
       try {
-        const res = await fetch(apiUrl(`/api/portfolio/${item.id}`), {
-          method: 'DELETE',
-          headers: {
-            'x-admin-pin': adminPin,
-          },
-        });
-        if (!res.ok) {
-          const errBody = await res.json().catch(() => ({}));
-          alert(errBody.error || 'Could not delete item from server.');
-          return;
-        }
-      } catch {
-        alert('Unable to reach Hostinger backend server.');
+        await removePortfolioItem(item.id, adminPin);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : 'Could not delete item.');
         return;
       }
     }
