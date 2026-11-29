@@ -291,19 +291,30 @@ export const HeroSection: React.FC = () => {
             ))}
           </nav>
 
-          {/* Right CTA Action */}
-          <a
-            href="#contact"
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            className="group flex items-center space-x-2 text-[11px] tracking-[0.24em] font-medium uppercase py-2 px-5 border border-[#6E0D12]/60 hover:border-[#B0121A] bg-[#6E0D12]/15 hover:bg-[#B0121A] text-[#E8DFD8] hover:text-white transition-all duration-300 backdrop-blur-sm ml-auto md:ml-0 shadow-[0_0_10px_rgba(176,18,26,0.15)]"
-            style={{ fontFamily: "'Montserrat', sans-serif" }}
-          >
-            <span>LET&apos;S TALK</span>
-            <span className="transform transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 text-xs">
-              ↗
-            </span>
-          </a>
+          {/* Right CTA Action (+ Mobile Portfolio Link) */}
+          <div className="flex items-center space-x-2.5 ml-auto md:ml-0">
+            <a
+              href="#portfolio"
+              onMouseEnter={() => setIsHovered(true)}
+              onMouseLeave={() => setIsHovered(false)}
+              className="md:hidden inline-flex items-center text-[10px] tracking-[0.22em] font-medium uppercase py-2 px-3.5 border border-[#B0121A]/80 bg-[#B0121A]/20 text-white transition-all duration-300 backdrop-blur-sm"
+              style={{ fontFamily: "'Montserrat', sans-serif" }}
+            >
+              PORTFOLIO
+            </a>
+            <a
+              href="#contact"
+              onMouseEnter={() => setIsHovered(true)}
+              onMouseLeave={() => setIsHovered(false)}
+              className="group flex items-center space-x-2 text-[11px] tracking-[0.24em] font-medium uppercase py-2 px-4 sm:px-5 border border-[#6E0D12]/60 hover:border-[#B0121A] bg-[#6E0D12]/15 hover:bg-[#B0121A] text-[#E8DFD8] hover:text-white transition-all duration-300 backdrop-blur-sm shadow-[0_0_10px_rgba(176,18,26,0.15)]"
+              style={{ fontFamily: "'Montserrat', sans-serif" }}
+            >
+              <span>LET&apos;S TALK</span>
+              <span className="transform transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 text-xs">
+                ↗
+              </span>
+            </a>
+          </div>
         </header>
 
         {/* Main Hero Row */}
